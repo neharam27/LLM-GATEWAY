@@ -1,0 +1,8 @@
+pydantic>=2.6
+httpx>=0.27
+pytest>=8.0
+fastapi>=0.110
+uvicorn[standard]>=0.29
+redis>=5.0
+fakeredis[lua]>=2.20
+prometheus-client>=0.20

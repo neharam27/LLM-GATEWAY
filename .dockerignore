@@ -1,0 +1,15 @@
+# Keeps the Docker build context small and the image lean — none of this
+# is needed to actually RUN the gateway service.
+venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.git/
+.gitignore
+tests/
+scripts/
+monitoring/
+*.md
+docker-compose*.yml
+Dockerfile
+.dockerignore

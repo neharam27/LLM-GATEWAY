@@ -1,0 +1,15 @@
+# Tells Grafana to automatically load any dashboard JSON files it finds in
+# /var/lib/grafana/dashboards on startup, instead of requiring you to
+# import them manually through the UI.
+
+apiVersion: 1
+
+providers:
+  - name: "LLM Gateway"
+    orgId: 1
+    folder: ""
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards

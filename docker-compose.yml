@@ -1,0 +1,68 @@
+# The complete LLM Gateway stack: gateway + Redis + Prometheus + Grafana,
+# all containerized and networked together. This is the "one command"
+# version of everything built across Phases 1-6.
+#
+# Run with:   docker compose up -d --build
+# Stop with:  docker compose down
+# Logs:       docker compose logs -f gateway
+#
+# Note: Ollama is deliberately NOT containerized here. Running Ollama
+# itself inside Docker (with GPU passthrough, model volume persistence,
+# etc.) is its own significant undertaking and out of scope for this
+# project — the gateway container reaches your HOST machine's Ollama
+# installation via host.docker.internal, the same bridge Prometheus used
+# in Phase 5 before the gateway itself was containerized.
+
+services:
+  gateway:
+    build: .
+    container_name: llm-gateway
+    ports:
+      - "8000:8000"
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      # Ollama stays on your host machine — see the note above.
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      # Optional: only wires in the OpenAI provider if you actually set
+      # this in your shell before running `docker compose up`.
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: gateway-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: gateway-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: gateway-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      # Demo-only credentials — never do this for a real deployment.
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped

@@ -1,0 +1,22 @@
+# Prometheus scrape configuration for the LLM Gateway.
+#
+# Phase 7 update: the gateway is now containerized on the SAME Docker
+# network as Prometheus (see docker-compose.yml), so Prometheus reaches it
+# by its service name, "gateway" — normal Docker DNS resolution, the same
+# way any two containers on a shared network find each other. This
+# replaces the host.docker.internal bridge from Phase 5, which was only
+# needed because the gateway was running on the host machine at the time.
+#
+# (The gateway container itself still uses host.docker.internal internally
+# — see docker-compose.yml — but that's a separate concern: it's how the
+# gateway reaches Ollama, which still runs on your host machine, not in a
+# container.)
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "llm-gateway"
+    static_configs:
+      - targets: ["gateway:8000"]

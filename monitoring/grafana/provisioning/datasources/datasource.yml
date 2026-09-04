@@ -1,0 +1,17 @@
+# Auto-provisions Grafana's connection to Prometheus on container startup.
+# Without this file, you'd have to manually click through Grafana's UI
+# (Configuration -> Data Sources -> Add -> Prometheus -> enter URL -> Save)
+# every single time you tear down and recreate the containers. This file
+# makes that happen automatically, which is also just how you'd do it in
+# any real deployment (infrastructure-as-code, not click-ops).
+
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090   # "prometheus" = the service name in docker-compose.yml
+    uid: prometheus
+    isDefault: true
+    editable: true
