@@ -192,7 +192,7 @@ PYTHONPATH=. python3 tests/test_budget.py
 3. Check response headers on a successful request — you'll see
    `X-RateLimit-Remaining` and `X-Budget-Remaining-USD` on every response.
 4. Try an unconfigured team name (e.g. `"team_id": "team-nobody"`) — it
-   falls back to the conservative `DEFAULT_TEAM_CONFIG` (5 req/min) rather
+   falls back to the conservative `DEFAULT_LIMITS` (5 req/min) rather
    than being rejected outright.
 
 ## Design notes (interview talking points)
@@ -570,3 +570,158 @@ attributes latency to its real source.
 
 - **Phase 7:** Full Docker Compose (gateway + Redis + monitoring, all
   containerized together), final polish, demo recording
+
+---
+
+# Phase 8: Getting Ready for a Frontend
+
+The gateway worked for curl, but not for a UI: no streaming, no record of
+individual requests, no way to read or edit limits, and no login.
+
+## New files
+
+```
+app/core/store.py       # SQLite: request history, teams, API keys
+app/core/auth.py        # admin and team API keys
+app/core/streaming.py   # server-sent events
+app/core/tracker.py     # one place that records how each request ended
+app/core/health.py      # cached live provider probes
+```
+
+## Bugs this phase fixed
+
+- **Wrong cost under concurrency.** The OpenAI adapter stored the current
+  model's price on the shared provider object, so overlapping `gpt-4o` and
+  `gpt-4o-mini` calls billed each other's price ($2.50 recorded as $0.15).
+- **Fallback skipped on dropped connections.** Only connect errors and
+  timeouts were translated to `ProviderError`; anything else was a raw 500.
+- **A caller's bad request could open the circuit** and block that model for
+  every other team. Errors the caller caused no longer count.
+- **Unknown teams shared one bucket and budget.**
+- **Redis down meant an unexplained 500** while `/health` said `ok`. It is now a
+  clear 503, and the gateway fails closed: unchecked traffic is unlimited spend.
+- **The first request after an idle spell always timed out.** Loading a 7B
+  model took up to 55s on a laptop, against a 30s timeout. Found only by testing
+  against real Ollama; every mocked test passed.
+
+## Design notes (interview talking points)
+
+- **Why fallback stops at the first token.** Once text has reached the caller,
+  switching models would join two different answers. Before it, switching is
+  invisible. So the endpoint waits for the first token before it commits to a 200.
+- **Why hanging up is still billed.** Real token counts arrive in the last
+  chunk. If an abandoned stream cost nothing, disconnecting just before the
+  end would be a way around the budget, so the cost is estimated from the text.
+- **Why timeouts aren't retried on the same target.** A refused connection costs
+  milliseconds, so retrying is cheap. A timeout has already used up the caller's
+  patience, so the next attempt goes to the fallback.
+- **Why cursor paging in `/v1/requests`.** With offsets, rows arriving while
+  someone reads would shift every page and show them duplicates.
+
+---
+
+# Phase 9: the web UI
+
+The backend was finished; this phase made its behaviour visible. The best thing to
+show is a model failing and traffic moving to the fallback by itself, so that is the
+centre of the UI.
+
+## What was built
+
+- **`POST/DELETE /v1/simulated-outages`** (admin only, off unless
+  `ENABLE_OUTAGE_SIMULATION=true`). The failure is raised inside `_run_chain`,
+  just before the provider is called, so the real retry, breaker, fallback and
+  request-log code all run exactly as in a genuine outage, for plain and streamed
+  requests alike. Outages live in memory and expire by themselves.
+  `/v1/providers` gained `simulation_enabled` and `simulated_outage_ends_in_seconds`.
+- **`scripts/dev_server.py`**: the real gateway and real Ollama, with `fakeredis`,
+  so the UI can be developed without Docker.
+- **`frontend/`**: React, with four pages. *Overview* (headline numbers, traffic and
+  latency charts, provider cards, the outage demo), *Playground* (streaming chat),
+  *Requests* (filters kept in the URL, cursor paging, a detail page that draws the
+  fallback path) and *Teams* (limits, usage bars, API keys shown once).
+- **One container.** The Dockerfile is now two stages: Node builds the UI, and only
+  the static output is copied into the Python image. FastAPI serves it with an
+  `index.html` fallback so refreshing `/requests/abc` works, while an unknown
+  `/v1/...` stays a JSON 404.
+
+## Design notes
+
+- **Why the demo needs a "send test traffic" button.** A circuit only changes state
+  when a request arrives. Breaking a model and then watching a dashboard shows
+  nothing happening. The button sends a few small, paced requests, and the cards
+  and charts update as the breaker opens, traffic moves, and (once the outage ends)
+  the first request after the cooldown closes it again.
+- **Why `fetch` and not `EventSource` for streaming.** `EventSource` can't POST and
+  can't send an `Authorization` header. The parser buffers until a blank line and
+  decodes with `TextDecoder({ stream: true })`, because a network chunk can end in
+  the middle of an event or of a multi-byte character. It has its own tests for
+  exactly that.
+- **Why the request list merges instead of replacing.** Polling returns the newest
+  page. Replacing the list would throw away older pages the reader had loaded and
+  shift rows under their cursor. New rows are merged in by id and existing rows are
+  left untouched.
+- **Why the pages are lazy-loaded.** Charts and a Markdown renderer made the first
+  download about 980 kB. Each page now loads on first visit; the entry bundle is
+  about a third of that.
+- **What the real-browser check found that mocks would not have.** See the
+  "found in a real browser" list below.
+
+## Verified
+
+- 97 backend tests, 46 frontend tests (including an axe-core check of three pages).
+- The built UI served by FastAPI itself (SPA fallback, JSON 404s under `/v1`, hashed
+  assets cached for good), and the Dockerfile's Node stage rebuilt from a clean
+  checkout with `npm ci`.
+- **The Docker stack**, on a second attempt once Docker Desktop's engine was healthy:
+  `docker compose up -d --build` serves the UI and API with real Redis; a team and its
+  request history survived `down` then `up`; stopping the real Redis container showed
+  the banner and a 503, and the page recovered by itself when it came back.
+- The error states in a real browser, not just mocks: 402 (zero budget), 429 with a
+  countdown, 502 (both models broken by the simulator) with the failed path on the
+  detail page, 503 (Redis stopped), "Over 80%" and "Exhausted" on Teams, and "Load more"
+  past 50 rows (50 became 85 and the first row did not move).
+- axe-core in the browser on every page, in both themes and with the new-team dialog
+  open: no violations after the fixes below. Keyboard: the dialog traps Tab, Escape
+  closes it and focus returns to the button that opened it, focus rings are visible.
+- Throughput was re-measured (about 60 to 85 req/s, 8ms median overhead for a single
+  request); the README's old 273 req/s figure did not reproduce and was replaced.
+- In a real browser against real Ollama: a normal and a streamed chat, Markdown
+  with a `<script>` tag in the answer (shown as text), an outage broken from the
+  UI, the circuit opening after three failures, all traffic served by the fallback,
+  and recovery after the outage expired; login with a wrong key, the admin key and a
+  key created in the UI (which sees only its own team); phone width and both themes.
+
+## Found in a real browser
+
+- On a cold laptop, a request that falls back to a model that isn't loaded can take
+  most of a minute, so a 60-second outage expired before three requests had
+  completed. The demo's default is now two minutes.
+- Test traffic that hit a team's rate limit would have stopped the demo with 429s.
+  It now waits out `Retry-After` and carries on, and the team picker defaults to the
+  team with the most headroom.
+
+## Fixed after the first real-browser pass
+
+- A failed request showed the last model it *tried* as "Answered by". It now says no
+  model answered (`lib/request.ts`).
+- The budget-exhausted message appeared twice in the playground; the banner is gone.
+- Teams said "Exhausted" and "Within limits" on the same card.
+- Two `<dl>` blocks had invalid children (axe: `definition-list`).
+- Charts have a hidden data table so screen readers get the numbers.
+- When the gateway comes back after an outage the page reloads what failed, so the
+  team picker no longer stays empty.
+- Modal dialogs trap Tab; the back link on the request page is an icon plus text.
+
+## Final extras
+
+- Dependencies in `requirements.txt` are pinned to the versions verified here (Python
+  3.11 in Docker and 3.13 locally resolved to the same ones); the frontend was already
+  locked by `package-lock.json`.
+- `.github/workflows/ci.yml` runs both test suites, the type-check, lint, build and a
+  Docker build. It has not been run on GitHub.
+- The Cost tile on the Overview shows an estimate of what the same tokens would have
+  cost at a reference price (GPT-4o's list price by default, configurable). It is a
+  labelled estimate, since the gateway cannot know real prices elsewhere.
+
+- `docs/demo.mp4` (and the README's GIF preview) is a screencast of a scripted browser driving the real UI against a fresh database and real Ollama; waits for model loading are sped up. The recording script lived outside the repo and is not part of the project.

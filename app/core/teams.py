@@ -1,9 +1,9 @@
 """
-Per-team configuration. In a real system this would live in Postgres with
-an admin API to edit it (that's basically Project 9's registry pattern
-applied to teams instead of prompts). For the gateway, a simple in-memory
-dict is enough to prove the enforcement logic works — swapping this for a
-database later doesn't change anything downstream.
+Per-team configuration. The durable copy lives in SQLite (app/core/store.py)
+and is edited through /v1/teams; TEAM_CONFIGS is the in-memory copy that the
+request path reads, so enforcing limits never costs a database query.
+
+The teams listed here are only the starting set for a brand-new database.
 """
 from __future__ import annotations
 
@@ -34,16 +34,19 @@ TEAM_CONFIGS: dict[str, TeamConfig] = {
     ),
 }
 
-# Unknown teams get this conservative default rather than being rejected
+# Unknown teams get these conservative limits rather than being rejected
 # outright — a real gateway usually wants to fail safe-but-usable, not
 # hard-block traffic from a team that just wasn't provisioned yet.
-DEFAULT_TEAM_CONFIG = TeamConfig(
-    team_id="__default__",
-    requests_per_minute=5,
-    burst_capacity=5,
-    daily_budget_usd=1.00,
-)
+DEFAULT_LIMITS = {"requests_per_minute": 5, "burst_capacity": 5, "daily_budget_usd": 1.00}
 
 
 def get_team_config(team_id: str) -> TeamConfig:
-    return TEAM_CONFIGS.get(team_id, DEFAULT_TEAM_CONFIG)
+    # An unknown team keeps its own id, so each one has its own bucket and
+    # budget instead of all of them draining a single shared allowance.
+    return TEAM_CONFIGS.get(team_id) or TeamConfig(team_id=team_id, **DEFAULT_LIMITS)
+
+
+def metrics_label(team_id: str) -> str:
+    """Team ids can be caller-supplied, and every distinct label value is a new
+    Prometheus time series, so unknown teams share one label."""
+    return team_id if team_id in TEAM_CONFIGS else "unregistered"

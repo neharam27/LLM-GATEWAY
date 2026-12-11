@@ -14,6 +14,9 @@ from typing import Any, Optional
 from pydantic import BaseModel, Field
 
 
+TEAM_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+
+
 class Role(str, Enum):
     system = "system"
     user = "user"
@@ -34,11 +37,14 @@ class ChatRequest(BaseModel):
     by just changing the base_url.
     """
     model: str = Field(..., description="Logical model tier, e.g. 'fast', 'balanced', 'best' — NOT a raw provider model id")
-    messages: list[ChatMessage]
-    temperature: float = 0.7
-    max_tokens: Optional[int] = None
-    stream: bool = False
-    team_id: str = Field(..., description="Identifies the calling team for rate limiting/budgets")
+    messages: list[ChatMessage] = Field(..., min_length=1)
+    temperature: float = Field(0.7, ge=0, le=2)
+    max_tokens: Optional[int] = Field(None, ge=1)
+    stream: bool = Field(False, description="Return the answer as server-sent events while it is generated")
+    team_id: Optional[str] = Field(
+        None, pattern=TEAM_ID_PATTERN,
+        description="Team to rate-limit and bill. Optional with a team API key, which already identifies the team",
+    )
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -67,15 +73,25 @@ class ChatResponse(BaseModel):
     cost_usd: float
     finish_reason: str
     served_by_fallback: bool = False
+    request_id: Optional[str] = None  # look up the full path at /v1/requests/{request_id}
 
 
 class ProviderError(Exception):
     """Raised by provider adapters on any failure. Carries enough info for
     the resilience layer (Phase 3) to decide: retry, fallback, or give up."""
 
-    def __init__(self, provider: str, message: str, retryable: bool, status_code: Optional[int] = None):
+    def __init__(self, provider: str, message: str, retryable: bool,
+                 status_code: Optional[int] = None, timed_out: bool = False):
         self.provider = provider
         self.message = message
         self.retryable = retryable
         self.status_code = status_code
+        self.timed_out = timed_out
         super().__init__(f"[{provider}] {message}")
+
+    @property
+    def caused_by_caller(self) -> bool:
+        """The provider is up and rejected THIS request. Not evidence of an
+        outage. (401/403/404 are excluded: those mean our key or model
+        config is wrong, which really does make the target unusable.)"""
+        return self.status_code in (400, 413, 422)

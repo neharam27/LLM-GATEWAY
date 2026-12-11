@@ -39,6 +39,7 @@ class CircuitBreaker:
     state: CircuitState = field(default=CircuitState.closed)
     consecutive_failures: int = field(default=0)
     opened_at: float | None = field(default=None)
+    last_error: str | None = field(default=None)
 
     def allow_request(self) -> bool:
         """Call BEFORE attempting a request against this target."""
@@ -66,8 +67,16 @@ class CircuitBreaker:
             self.state = CircuitState.closed
             self.consecutive_failures = 0
             self.opened_at = None
+            self.last_error = None
 
-    def record_failure(self) -> None:
+    def retry_in_seconds(self) -> float | None:
+        """How long until an OPEN breaker lets a trial request through."""
+        if self.state != CircuitState.open:
+            return None
+        return max(0.0, self.reset_timeout_seconds - (time.time() - (self.opened_at or 0)))
+
+    def record_failure(self, error: str | None = None) -> None:
+        self.last_error = error
         if self.state == CircuitState.half_open:
             # Trial request failed — still broken. Re-open and restart cooldown.
             self.state = CircuitState.open

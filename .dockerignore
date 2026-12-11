@@ -13,3 +13,9 @@ monitoring/
 docker-compose*.yml
 Dockerfile
 .dockerignore
+data/
+.env
+
+# Built inside the image by the Dockerfile's Node stage
+frontend/node_modules/
+frontend/dist/

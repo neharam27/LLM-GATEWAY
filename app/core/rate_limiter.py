@@ -90,3 +90,12 @@ class TokenBucketRateLimiter:
             tokens_remaining=float(tokens_remaining),
             retry_after_seconds=float(retry_after),
         )
+
+    async def peek(self, team_id: str, capacity: int, requests_per_minute: int) -> float:
+        """Tokens available right now, without consuming any. For display
+        only — enforcement always goes through check()."""
+        tokens, last_refill = await self.redis.hmget(f"ratelimit:{team_id}", "tokens", "last_refill")
+        if tokens is None or last_refill is None:
+            return float(capacity)
+        elapsed = max(0.0, time.time() - float(last_refill))
+        return min(float(capacity), float(tokens) + elapsed * requests_per_minute / 60.0)

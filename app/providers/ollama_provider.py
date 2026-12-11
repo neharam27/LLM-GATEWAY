@@ -7,10 +7,19 @@ then `ollama serve` (or just run the app — recent Ollama versions auto-start).
 """
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncGenerator
+
 import httpx
 
 from app.core.schemas import ChatRequest, ProviderError
-from app.providers.base import LLMProvider
+from app.providers.base import CONNECT_TIMEOUT_SECONDS, LLMProvider, StreamChunk
+
+
+def _finish_reason(data: dict) -> str:
+    # `done` is true for ANY finished response, including one cut off by the
+    # token limit. `done_reason` is the field that says which it was.
+    return data.get("done_reason") or ("stop" if data.get("done") else "length")
 
 
 class OllamaProvider(LLMProvider):
@@ -23,40 +32,57 @@ class OllamaProvider(LLMProvider):
 
     def __init__(self, base_url: str = "http://localhost:11434", timeout: float = 30.0):
         self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
+        self.timeout = httpx.Timeout(timeout, connect=CONNECT_TIMEOUT_SECONDS)
 
-    async def _call(self, request: ChatRequest, model_id: str) -> tuple[str, int, int, str]:
+    def _payload(self, request: ChatRequest, model_id: str, stream: bool) -> dict:
         payload = {
             "model": model_id,
             "messages": [{"role": m.role.value, "content": m.content} for m in request.messages],
-            "stream": False,
+            "stream": stream,
             "options": {"temperature": request.temperature},
         }
         if request.max_tokens:
             payload["options"]["num_predict"] = request.max_tokens
+        return payload
 
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(f"{self.base_url}/api/chat", json=payload)
-        except httpx.ConnectError as e:
-            raise ProviderError(self.name, f"connection failed: {e}", retryable=True)
-        except httpx.TimeoutException as e:
-            raise ProviderError(self.name, f"timeout: {e}", retryable=True)
-
+    async def _call(self, request: ChatRequest, model_id: str) -> tuple[str, int, int, str]:
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.post(f"{self.base_url}/api/chat", json=self._payload(request, model_id, False))
         if resp.status_code != 200:
-            # 5xx and 429 are worth retrying/falling back on; 4xx (bad request)
-            # generally isn't — retrying the same malformed request just fails again.
-            retryable = resp.status_code >= 500 or resp.status_code == 429
-            raise ProviderError(self.name, f"HTTP {resp.status_code}: {resp.text[:200]}",
-                                 retryable=retryable, status_code=resp.status_code)
+            raise self._http_error(resp.status_code, resp.text)
 
         data = resp.json()
-        content = data.get("message", {}).get("content", "")
         # Ollama reports token counts as prompt_eval_count / eval_count
-        in_tok = data.get("prompt_eval_count", 0)
-        out_tok = data.get("eval_count", 0)
-        finish_reason = "stop" if data.get("done") else "length"
-        return content, in_tok, out_tok, finish_reason
+        return (
+            data["message"]["content"],
+            data.get("prompt_eval_count", 0),
+            data.get("eval_count", 0),
+            _finish_reason(data),
+        )
+
+    async def _stream(self, request: ChatRequest, model_id: str) -> AsyncGenerator[StreamChunk, None]:
+        # Ollama streams newline-delimited JSON objects, the last with done=true.
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            async with client.stream(
+                "POST", f"{self.base_url}/api/chat", json=self._payload(request, model_id, True)
+            ) as resp:
+                if resp.status_code != 200:
+                    raise self._http_error(resp.status_code, (await resp.aread()).decode(errors="replace"))
+                async for line in resp.aiter_lines():
+                    if not line.strip():
+                        continue
+                    data = json.loads(line)
+                    if "error" in data:  # Ollama reports mid-stream failures in-band
+                        raise ProviderError(self.name, str(data["error"])[:200], retryable=True)
+                    done = bool(data.get("done"))
+                    yield StreamChunk(
+                        content=data.get("message", {}).get("content", ""),
+                        finish_reason=_finish_reason(data) if done else None,
+                        input_tokens=data.get("prompt_eval_count", 0),
+                        output_tokens=data.get("eval_count", 0),
+                    )
+                    if done:
+                        return
 
     async def health_check(self) -> bool:
         try:

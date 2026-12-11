@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --color-accent-50: #f0fdfa;
+  --color-accent-100: #ccfbf1;
+  --color-accent-500: #14b8a6;
+  --color-accent-600: #0d9488;
+  --color-accent-700: #0f766e;
+  --color-accent-800: #115e59;
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 2px;
+}
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Rendered Markdown from a model. Kept plain on purpose. */
+.prose-answer { @apply text-sm leading-relaxed; overflow-wrap: anywhere; }
+.prose-answer > * + * { @apply mt-3; }
+.prose-answer h1, .prose-answer h2, .prose-answer h3 { @apply font-semibold; }
+.prose-answer ul { @apply list-disc pl-5; }
+.prose-answer ol { @apply list-decimal pl-5; }
+.prose-answer a { @apply text-accent-700 underline dark:text-accent-500; }
+.prose-answer code { @apply rounded bg-slate-200/70 px-1 py-0.5 font-mono text-[0.85em] dark:bg-slate-700/60; }
+.prose-answer pre { @apply overflow-x-auto rounded-md bg-slate-100 p-3 dark:bg-slate-900; }
+.prose-answer pre code { @apply bg-transparent p-0; }
+.prose-answer blockquote { @apply border-l-2 border-slate-300 pl-3 text-slate-600 dark:border-slate-600 dark:text-slate-400; }
+.prose-answer table { @apply text-xs; }
+.prose-answer th, .prose-answer td { @apply border border-slate-300 px-2 py-1 dark:border-slate-700; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

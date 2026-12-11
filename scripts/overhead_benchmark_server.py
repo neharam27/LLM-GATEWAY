@@ -20,6 +20,10 @@ Compare the resulting P50/P95/P99 against your real-gateway run — the gap
 between the two is a reasonable estimate of pure gateway overhead versus
 real model latency.
 """
+import os
+
+os.environ["GATEWAY_DB_PATH"] = ":memory:"  # keep benchmark traffic out of the real history
+
 import fakeredis.aioredis
 import uvicorn
 
