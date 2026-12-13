@@ -52,7 +52,7 @@ src/
   auth/       who am I, login, sign-out
   components/ shell, badges, shared UI
   lib/        formatting, error wording, theme
-  pages/      Overview, Playground, Requests, RequestDetail, Teams
+  pages/      Overview, Playground, Requests, RequestDetail, Spend, Teams
 ```
 
 ## Things worth knowing

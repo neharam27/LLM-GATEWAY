@@ -11,6 +11,7 @@ const Overview = lazy(() => import('./pages/Overview').then(m => ({ default: m.O
 const Playground = lazy(() => import('./pages/Playground').then(m => ({ default: m.Playground })))
 const Requests = lazy(() => import('./pages/Requests').then(m => ({ default: m.Requests })))
 const RequestDetail = lazy(() => import('./pages/RequestDetail').then(m => ({ default: m.RequestDetail })))
+const Spend = lazy(() => import('./pages/Spend').then(m => ({ default: m.Spend })))
 const Teams = lazy(() => import('./pages/Teams').then(m => ({ default: m.Teams })))
 
 export default function App() {
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="playground" element={<Playground />} />
         <Route path="requests" element={<Requests />} />
         <Route path="requests/:id" element={<RequestDetail />} />
+        <Route path="spend" element={<Spend />} />
         <Route path="teams" element={<Teams />} />
         <Route path="*" element={<Notice tone="warn">There is no page here. <a className="underline" href="/overview">Go to the overview</a>.</Notice>} />
       </Route>

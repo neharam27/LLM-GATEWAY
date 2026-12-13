@@ -74,7 +74,7 @@ export interface RequestFilters {
   served_by_fallback?: string // 'true' | 'false'
 }
 
-export type StatsWindow = '15m' | '1h' | '24h' | '7d'
+export type StatsWindow = 'today' | '15m' | '1h' | '24h' | '7d' | '30d'
 
 export interface StatsCounts {
   requests: number
@@ -98,8 +98,8 @@ export interface Stats {
   bucket_seconds: number
   totals: StatsCounts & StatsPercentiles
   series: (StatsCounts & { timestamp: number })[]
-  by_model: (StatsCounts & { provider?: string; model?: string })[]
-  by_team: (StatsCounts & { team_id: string })[]
+  by_model: (StatsCounts & { provider?: string; model?: string; reference_cost_usd?: number })[]
+  by_team: (StatsCounts & { team_id: string; reference_cost_usd?: number })[]
   /** Same tokens at a reference price, minus the real cost. An estimate, and absent on older gateways. */
   estimated_savings?: { reference_model: string; would_have_cost_usd: number; saved_usd: number }
 }

@@ -194,3 +194,14 @@ export function Meter({ fraction, tone, label }: { fraction: number; tone: Tone;
 export function Mono({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <span className={`font-mono text-[0.8rem] ${className}`}>{children}</span>
 }
+
+/** A headline number. Put a row of these inside a <dl>. */
+export function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+      <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
+      <dd className="tabular mt-1 text-2xl font-semibold tracking-tight">{value}</dd>
+      {hint && <dd className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{hint}</dd>}
+    </div>
+  )
+}

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { StatsWindow } from '../api/types'
 import { OutcomeBadge } from '../components/badges'
-import { Badge, Card, EmptyState, ErrorState, Loading, Mono, PageHeader } from '../components/ui'
+import { Badge, Card, EmptyState, ErrorState, Loading, Mono, PageHeader, Tile } from '../components/ui'
 import { BoltIcon } from '../components/icons'
 import { answeredBy } from '../lib/request'
 import { costHint, formatAgo, formatClock, formatCost, formatMs, formatNumber, formatPercent } from '../lib/format'
@@ -16,16 +16,6 @@ import { ProviderCards } from './overview/ProviderCards'
 const WINDOWS: StatsWindow[] = ['15m', '1h', '24h', '7d']
 const SLOW_POLL = 5000
 const FAST_POLL = 2000
-
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-      <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
-      <dd className="tabular mt-1 text-2xl font-semibold tracking-tight">{value}</dd>
-      {hint && <dd className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">{hint}</dd>}
-    </div>
-  )
-}
 
 export function Overview() {
   const [window, setWindow] = useState<StatsWindow>('1h')

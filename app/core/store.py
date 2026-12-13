@@ -74,12 +74,15 @@ CREATE TABLE IF NOT EXISTS api_keys (
 SCHEMA_VERSION = 1
 PRUNE_EVERY = 1000  # inserts between retention sweeps
 
-# window name -> (length, bucket size), in seconds
+# window name -> (length, bucket size), in seconds. "today" is not a rolling
+# window: it starts at midnight UTC, the same moment the daily budgets reset.
 WINDOWS: dict[str, tuple[int, int]] = {
+    "today": (86_400, 1800),
     "15m": (900, 30),
     "1h": (3600, 60),
     "24h": (86_400, 1800),
     "7d": (604_800, 21_600),
+    "30d": (2_592_000, 86_400),
 }
 
 
@@ -212,7 +215,10 @@ class Store:
         length, bucket = WINDOWS[window]
         now = time.time()
         # Align to bucket edges, so a chart's points don't shift on every poll.
-        first_bucket = int(now // bucket) * bucket - length + bucket
+        if window == "today":
+            first_bucket = int(now // length) * length
+        else:
+            first_bucket = int(now // bucket) * bucket - length + bucket
         where, params = "created_at >= ?", [first_bucket]
         if team_id is not None:
             where += " AND team_id = ?"

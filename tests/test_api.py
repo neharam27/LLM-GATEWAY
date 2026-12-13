@@ -318,6 +318,25 @@ def test_stats_estimate_savings_against_a_reference_price(client, use, monkeypat
     assert saved["reference_model"]
 
 
+def test_spend_today_starts_at_midnight_utc_and_breaks_down_by_team_and_model(client, use, monkeypatch):
+    monkeypatch.setattr(gateway, "REFERENCE_INPUT_PER_M", 2.0)
+    monkeypatch.setattr(gateway, "REFERENCE_OUTPUT_PER_M", 10.0)
+    midnight = time.time() // 86_400 * 86_400
+    for id, team, created_at, cost in (("now", "alpha", time.time(), 1.0), ("early", "beta", midnight, 2.0),
+                                       ("yesterday", "alpha", midnight - 1, 4.0)):
+        asyncio.run(gateway.store.record_request(RequestRecord(
+            id=id, team_id=team, tier="fast", created_at=created_at, provider="p", model="m",
+            outcome="success", input_tokens=1_000_000, output_tokens=100_000, cost_usd=cost)))
+
+    today = client.get("/v1/stats?window=today").json()
+    assert today["totals"]["cost_usd"] == 3.0  # not yesterday's 4.0
+    assert {t["team_id"]: (t["cost_usd"], t["reference_cost_usd"]) for t in today["by_team"]} == {
+        "alpha": (1.0, 3.0), "beta": (2.0, 3.0)}
+    assert [(m["model"], m["cost_usd"], m["reference_cost_usd"]) for m in today["by_model"]] == [("m", 3.0, 6.0)]
+    assert sum(point["cost_usd"] for point in today["series"]) == 3.0
+    assert client.get("/v1/stats?window=30d").json()["totals"]["cost_usd"] == 7.0
+
+
 def test_stats_with_no_traffic(client):
     s = client.get("/v1/stats").json()
     assert s["totals"]["requests"] == 0 and s["totals"]["p95_latency_ms"] is None

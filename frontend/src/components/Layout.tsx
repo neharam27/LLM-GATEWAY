@@ -31,6 +31,7 @@ const NAV = [
   { to: '/overview', label: 'Overview' },
   { to: '/playground', label: 'Playground' },
   { to: '/requests', label: 'Requests' },
+  { to: '/spend', label: 'Spend' },
   { to: '/teams', label: 'Teams' },
 ]
 
@@ -60,10 +61,10 @@ export function Layout() {
             </span>
             LLM Gateway
           </span>
-          <nav aria-label="Main" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
+          <nav aria-label="Main" className="order-last -mx-1 flex w-full flex-wrap gap-0.5 sm:order-none sm:mx-0 sm:w-auto sm:gap-1">
             {NAV.map(item => (
               <NavLink key={item.to} to={item.to}
-                className={({ isActive }) => `whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium ${isActive
+                className={({ isActive }) => `whitespace-nowrap rounded-md px-1.5 py-1.5 text-[13px] font-medium sm:px-3 sm:text-sm ${isActive
                   ? 'bg-accent-100 text-accent-800 dark:bg-accent-800/40 dark:text-accent-100'
                   : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
                 {item.label}

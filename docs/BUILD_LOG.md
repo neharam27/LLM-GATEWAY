@@ -725,3 +725,12 @@ centre of the UI.
   labelled estimate, since the gateway cannot know real prices elsewhere.
 
 - `docs/demo.mp4` (and the README's GIF preview) is a screencast of a scripted browser driving the real UI against a fresh database and real Ollama; waits for model loading are sped up. The recording script lived outside the repo and is not part of the project.
+
+## Spend page
+
+- A fifth page: total cost, tokens and a per-team and per-model breakdown, for today
+  (since midnight UTC, when budgets reset), 7 days or 30 days. `/v1/stats` gained the
+  `today` and `30d` windows and a `reference_cost_usd` on each breakdown row.
+- It reads the request history, so it can differ from the budget counter in Redis if
+  one of the two is reset on its own.
+- Adding a fifth nav item pushed "Teams" off a phone screen; the nav is tighter now.

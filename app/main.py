@@ -412,9 +412,13 @@ async def stats(
 ):
     """Totals, latency percentiles, a chart-ready time series, and breakdowns
     by model and team. `estimated_savings` is what the same tokens would have
-    cost at a reference price, minus what they actually cost."""
+    cost at a reference price, minus what they actually cost; each breakdown
+    row carries its own `reference_cost_usd`. `window=today` is since midnight
+    UTC, the others are the last N minutes, hours or days."""
     result = await store.stats(window, principal.scope(team_id))
     result["estimated_savings"] = estimate_savings(result["totals"])
+    for row in (*result["by_team"], *result["by_model"]):
+        row["reference_cost_usd"] = reference_cost(row)
     return result
 
 
@@ -426,12 +430,18 @@ REFERENCE_INPUT_PER_M = float(os.environ.get("REFERENCE_INPUT_PER_M", "2.50"))
 REFERENCE_OUTPUT_PER_M = float(os.environ.get("REFERENCE_OUTPUT_PER_M", "10.00"))
 
 
+def reference_cost(counts: dict) -> float:
+    """What these tokens would have cost at the reference price."""
+    cost = (counts["input_tokens"] * REFERENCE_INPUT_PER_M
+            + counts["output_tokens"] * REFERENCE_OUTPUT_PER_M) / 1_000_000
+    return round(cost, 6)
+
+
 def estimate_savings(totals: dict) -> dict:
-    would_cost = (totals["input_tokens"] * REFERENCE_INPUT_PER_M
-                  + totals["output_tokens"] * REFERENCE_OUTPUT_PER_M) / 1_000_000
+    would_cost = reference_cost(totals)
     return {
         "reference_model": REFERENCE_MODEL,
-        "would_have_cost_usd": round(would_cost, 6),
+        "would_have_cost_usd": would_cost,
         "saved_usd": round(max(0.0, would_cost - totals["cost_usd"]), 6),
     }
 

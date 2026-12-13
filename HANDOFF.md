@@ -20,7 +20,7 @@ The backend it needed was finished, except one small endpoint (Phase 1).
    reset it. Commit only when the user asks.
 2. Read this file, then `README.md`. `docs/BUILD_LOG.md` (Phase 8) explains why
    things are the way they are.
-3. Run the tests before changing anything. Expect **97 passed** (82 before the outage and UI-serving work).
+3. Run the tests before changing anything. Expect **98 passed** (82 before the outage and UI-serving work).
 4. Work through the phases in order. Each has a "Done when" list to check.
 
 ## The project

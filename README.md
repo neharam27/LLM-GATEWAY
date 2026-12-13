@@ -90,6 +90,9 @@ signing in, chatting with a streamed answer, creating teams and API keys, hittin
 fallback and back, then reading a request's path in the history. It was recorded against the
 real gateway talking to a local Ollama; the waits for model loading are sped up.
 
+The pages are **Overview**, **Playground** (streaming chat), **Requests** (every call and the path it took),
+**Spend** (today, 7 or 30 days, by team and by model) and **Teams** (limits, budgets and API keys).
+
 ![Overview: traffic served by a fallback model during an outage](docs/screenshots/overview.jpg)
 
 **Overview** is the one to open first. Break a model with **Simulate outage**,
@@ -153,7 +156,7 @@ Interactive docs are at http://localhost:8000/docs.
 | `GET /v1/models` | Tiers and what they route to |
 | `GET /v1/providers` | Live provider health, and circuit breaker detail per model |
 | `GET /v1/requests`, `/v1/requests/{id}` | History (filterable, paged) and one request's full path |
-| `GET /v1/stats?window=15m\|1h\|24h\|7d` | Totals, percentiles, time series, per-model and per-team breakdowns |
+| `GET /v1/stats?window=today\|15m\|1h\|24h\|7d\|30d` | Totals, percentiles, time series, per-model and per-team breakdowns |
 | `GET/PUT/DELETE /v1/teams/{id}` | Limits and current usage |
 | `GET/POST /v1/teams/{id}/keys`, `DELETE /v1/keys/{id}` | Team API keys |
 | `POST/DELETE /v1/simulated-outages` | Admin only, and only when `ENABLE_OUTAGE_SIMULATION=true`: make a model fail for a while |
