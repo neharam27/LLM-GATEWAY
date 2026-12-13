@@ -26,9 +26,12 @@ services:
       - REDIS_URL=redis://redis:6379/0
       # Ollama stays on your host machine — see the note above.
       - OLLAMA_BASE_URL=http://host.docker.internal:11434
-      # Optional: only wires in the OpenAI provider if you actually set
-      # this in your shell before running `docker compose up`.
+      # Optional cloud providers for the "best" tier: OpenAI, with Gemini as its
+      # backup. Put the keys in a .env file next to this one (see .env.example).
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-}
       # Unset = open demo mode, no keys needed. See "Access control" in the README.
       - ADMIN_API_KEY=${ADMIN_API_KEY:-}
       # Set to true to show the "simulate outage" demo controls.

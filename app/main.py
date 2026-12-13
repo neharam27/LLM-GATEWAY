@@ -43,31 +43,42 @@ from app.core.store import WINDOWS, Store
 from app.core.streaming import EventStreamResponse, chat_events, wait_for_background
 from app.core.teams import TEAM_CONFIGS, TeamConfig, get_team_config
 from app.core.tracker import RequestTracker
+from app.providers import gemini_provider, openai_provider
 from app.providers.ollama_provider import OllamaProvider
 
 logger = logging.getLogger("gateway")
 
 # --- Provider setup -----------------------------------------------------
-# Ollama is always available (free, local). OpenAI is wired in only if an
-# API key is present in the environment — this mirrors how you'd do
+# Ollama is always available (free, local). OpenAI and Gemini are wired in only
+# if their API keys are present in the environment — this mirrors how you'd do
 # optional-provider config in a real deployment.
 #
 # The timeout is how long a provider may go silent. Ollama needs far more than
 # a hosted API: after a few idle minutes it unloads the model, and the next
 # request waits while several GB are read back from disk.
 OLLAMA_TIMEOUT_SECONDS = float(os.environ.get("OLLAMA_TIMEOUT_SECONDS", 90))
-OPENAI_TIMEOUT_SECONDS = float(os.environ.get("OPENAI_TIMEOUT_SECONDS", 30))
+CLOUD_TIMEOUT_SECONDS = float(os.environ.get("OPENAI_TIMEOUT_SECONDS", 30))
 REQUEST_DEADLINE_SECONDS = float(os.environ.get("REQUEST_DEADLINE_SECONDS", DEFAULT_DEADLINE_SECONDS))
 
 providers = {"ollama": OllamaProvider(
     base_url=os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434"), timeout=OLLAMA_TIMEOUT_SECONDS,
 )}
 
-if os.environ.get("OPENAI_API_KEY"):
-    from app.providers.openai_provider import OpenAIProvider
-    providers["openai"] = OpenAIProvider(api_key=os.environ["OPENAI_API_KEY"], timeout=OPENAI_TIMEOUT_SECONDS)
+# Cloud providers for the "best" tier: OpenAI first, Gemini as its backup.
+# Each is used only if its API key is set.
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL") or openai_provider.DEFAULT_MODEL
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL") or gemini_provider.DEFAULT_MODEL
+for key_variable, adapter, model, pricing in (
+    ("OPENAI_API_KEY", openai_provider.OpenAIProvider, OPENAI_MODEL, openai_provider.PRICING),
+    ("GEMINI_API_KEY", gemini_provider.GeminiProvider, GEMINI_MODEL, gemini_provider.PRICING),
+):
+    if os.environ.get(key_variable):
+        if model not in pricing:
+            raise RuntimeError(f"no price listed for model '{model}', so budgets could not be enforced. "
+                               f"Known models: {', '.join(pricing)}")
+        providers[adapter.name] = adapter(api_key=os.environ[key_variable], timeout=CLOUD_TIMEOUT_SECONDS)
 
-registry = build_default_registry(providers)
+registry = build_default_registry(providers, openai_model=OPENAI_MODEL, gemini_model=GEMINI_MODEL)
 
 # --- Rate limiting / budget setup (Phase 2) ------------------------------
 redis_client = redis.from_url(

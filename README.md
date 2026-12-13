@@ -39,9 +39,9 @@ backoff, fallback chains) implemented and tested end-to-end.
                                    ┌─────────────┼─────────────┐
                                    ▼             ▼             ▼
                               ┌────────┐   ┌─────────┐   ┌─────────┐
-                              │ Ollama │   │ OpenAI  │   │  (any   │
-                              │ (local,│   │ (paid,  │   │ future  │
-                              │  free) │   │ optional)│  │provider)│
+                              │ Ollama │   │ OpenAI  │   │ Gemini  │
+                              │ (local,│   │ (paid,  │   │ (paid,  │
+                              │  free) │   │ optional)│  │ backup) │
                               └────────┘   └─────────┘   └─────────┘
 
   Every request is also instrumented -> Prometheus -> Grafana dashboards
@@ -181,18 +181,29 @@ key to create team keys, which can only send requests and read data for their
 own team. `/metrics` stays open so Prometheus can scrape it, and it includes
 team names and spend, so block it at your proxy if you expose the gateway.
 
+### OpenAI, with Gemini as the backup
+
+The `best` tier tries OpenAI, then Gemini, then the local `llama3.1:8b`. A provider
+with no key is left out. To turn it on, copy `.env.example` to `.env`, add your keys
+and run `docker compose up -d`. These calls cost real money, so set `ADMIN_API_KEY`
+too. The other tiers stay local.
+
+The adapters are tested against a mocked API, not yet with real keys.
+
 ### Settings
 
 | Variable | Default | |
 |---|---|---|
 | `ADMIN_API_KEY` | unset (open) | At least 16 characters |
 | `OPENAI_API_KEY` | unset | Adds OpenAI as the primary for `best` |
+| `GEMINI_API_KEY` | unset | Adds Google Gemini as the backup for `best` |
+| `OPENAI_MODEL` / `GEMINI_MODEL` | `gpt-6-luna` / `gemini-3.8-flash` | Which model each uses. Only models with a listed price are accepted, so budgets stay accurate |
 | `ENABLE_OUTAGE_SIMULATION` | unset (off) | Lets an admin break a model on purpose, for demos |
 | `REFERENCE_MODEL`, `REFERENCE_INPUT_PER_M`, `REFERENCE_OUTPUT_PER_M` | `GPT-4o`, `2.50`, `10.00` | The price behind the "estimated savings" on the Overview and in `/v1/stats`. An assumption (USD per million tokens), so set it to whatever you compare against |
 | `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Web pages allowed to call the API |
 | `GATEWAY_DB_PATH` | `data/gateway.db` | History, teams and keys |
 | `HISTORY_RETENTION_DAYS` | `30` | |
-| `OLLAMA_TIMEOUT_SECONDS` / `OPENAI_TIMEOUT_SECONDS` | `90` / `30` | Longest silence tolerated. Ollama's is long because loading a model can take a minute |
+| `OLLAMA_TIMEOUT_SECONDS` / `OPENAI_TIMEOUT_SECONDS` | `90` / `30` | Longest silence tolerated (the second one covers both cloud providers). Ollama's is long because loading a model can take a minute |
 | `REQUEST_DEADLINE_SECONDS` | `120` | Limit on the whole request, retries and fallbacks included |
 
 ## Results
@@ -231,7 +242,7 @@ llm-gateway/
 ├── app/
 │   ├── core/          # rate limiter, budget tracker, circuit breaker,
 │   │                    resilience orchestration, metrics, registry
-│   ├── providers/      # Ollama + OpenAI adapters behind a shared interface
+│   ├── providers/      # Ollama, OpenAI and Gemini adapters behind a shared interface
 │   └── main.py         # FastAPI app wiring it all together
 ├── frontend/           # the web UI (React + TypeScript); see frontend/README.md
 ├── tests/              # unit tests per component + full-stack integration tests

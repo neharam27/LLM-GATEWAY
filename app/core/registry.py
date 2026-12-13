@@ -44,12 +44,15 @@ class ModelRegistry:
         return self.providers[name]
 
 
-def build_default_registry(providers: dict[str, LLMProvider]) -> ModelRegistry:
+def build_default_registry(providers: dict[str, LLMProvider],
+                           openai_model: str = "gpt-6-luna",
+                           gemini_model: str = "gemini-3.8-flash") -> ModelRegistry:
     """
     Default tier config for the free/local setup:
       - fast     -> Ollama mistral:7b (cheap+quick), falls back to llama3.1:8b
       - balanced -> Ollama llama3.1:8b, falls back to mistral:7b
-      - best     -> OpenAI gpt-4o if configured, else falls back to local llama3.1:8b
+      - best     -> OpenAI, then Gemini as its backup, then local llama3.1:8b.
+                    A cloud provider with no API key is left out of the chain.
 
     Edit this freely — the point is the SHAPE (primary + fallback chain per
     tier), not these specific model choices.
@@ -67,18 +70,12 @@ def build_default_registry(providers: dict[str, LLMProvider]) -> ModelRegistry:
         fallbacks=[ModelTarget("ollama", "mistral:7b")],
     )
 
-    best_fallbacks = [ModelTarget("ollama", "llama3.1:8b")]
-    if "openai" in providers:
-        registry.register_tier(
-            "best",
-            primary=ModelTarget("openai", "gpt-4o"),
-            fallbacks=best_fallbacks,
-        )
+    cloud = [ModelTarget(name, model) for name, model in (("openai", openai_model), ("gemini", gemini_model))
+             if name in providers]
+    local = ModelTarget("ollama", "llama3.1:8b")
+    if cloud:
+        registry.register_tier("best", primary=cloud[0], fallbacks=[*cloud[1:], local])
     else:
-        registry.register_tier(
-            "best",
-            primary=ModelTarget("ollama", "llama3.1:8b"),
-            fallbacks=[ModelTarget("ollama", "mistral:7b")],
-        )
+        registry.register_tier("best", primary=local, fallbacks=[ModelTarget("ollama", "mistral:7b")])
 
     return registry
